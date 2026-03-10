@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const axios = require('axios');
+const nodemailer = require('nodemailer');
 const crypto = require('crypto');
 const User = require('../models/User');
 const OTP = require('../models/OTP');
@@ -61,35 +61,26 @@ const getEmailTemplate = (title, subtitle, code, description) => `
 </html>
 `;
 
-// --- RESEND HTTP API HELPER ---
-async function sendEmailViaResend(toEmail, subject, htmlContent) {
-  try {
-    const response = await axios.post(
-      'https://api.resend.com/emails',
-      {
-        from: 'LinguaAble <onboarding@resend.dev>',
-        to: [toEmail],
-        subject: subject,
-        html: htmlContent
-      },
-      {
-        headers: {
-          'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
-          'Content-Type': 'application/json'
-        }
-      }
-    );
-    console.log('Email sent successfully via Resend:', response.data.id);
-    return response.data;
-  } catch (err) {
-    if (err.response) {
-      console.error('Resend API Error:', JSON.stringify(err.response.data, null, 2));
-    } else {
-      console.error('Resend Request Error:', err.message);
+// --- EMAIL HELPER (Gmail SMTP) ---
+async function sendEmail(toEmail, subject, htmlContent) {
+  const transporter = nodemailer.createTransport({
+    service: 'gmail',
+    auth: {
+      user: process.env.EMAIL_USER,
+      pass: process.env.EMAIL_PASS
     }
-    throw new Error(err.response?.data?.message || 'Failed to send email via Resend');
-  }
+  });
+
+  await transporter.sendMail({
+    from: `"LinguaAble" <${process.env.EMAIL_USER}>`,
+    to: toEmail,
+    subject: subject,
+    html: htmlContent
+  });
+
+  console.log('Email sent successfully to:', toEmail);
 }
+
 
 
 
@@ -116,7 +107,7 @@ async function sendMfaOtp(email, signupData = null) {
     'This code will expire in 5 minutes for your security.'
   );
 
-  await sendEmailViaResend(email, 'Your LinguaAble Verification Code', html);
+  await sendEmail(email, 'Your LinguaAble Verification Code', html);
 
   return otp;
 }
@@ -319,7 +310,7 @@ router.post('/forgot-password', async (req, res) => {
       'This code is valid for 1 minute. Please use it immediately.'
     );
 
-    await sendEmailViaResend(user.email, 'Password Reset Code', html);
+    await sendEmail(user.email, 'Password Reset Code', html);
 
 
     res.status(200).json({ success: true, data: "OTP sent to email" });
